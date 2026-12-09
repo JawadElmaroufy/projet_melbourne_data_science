@@ -54,7 +54,6 @@ for col in data_base.columns:
         if not data_base[col].mode().empty:
             data_base[col] = data_base[col].fillna(data_base[col].mode()[0])
 
-<<<<<<< HEAD
 data_base = data_base.drop(columns=cols_a_supprimer)
 print("Le traitement des valeurs manquantes est terminee \n")
 print("****************************************************Etape 4 :****************************************************") 
@@ -95,6 +94,4 @@ for col in colonnes_aberrantes:
          print("\nPlafonnement termine sur :", colonnes_aberrantes, "\n")
 
 print("****************************************************Etape 5 :****************************************************") 
-=======
-data_base = data_base.drop(columns=cols_a_supprimer)
->>>>>>> 17868ba9f1288b544673672c94c1c82cf40222a7
+
