@@ -11,3 +11,21 @@ print("le type des colonnes : \n", data_base.dtypes ,"\n" )
 print(" les statistiques du base de donnees: \n", data_base.describe() ,"\n" )
 print(" les valeurs manquantes du base de donnees:\n", data_base.isnull().sum() ,"\n" )
 print(" les Doublons du base de donnees: \n", data_base.duplicated().sum() ,"\n" )
+
+
+
+
+print("****************************************************Etape 2 :****************************************************")
+   # traitement des lignes en double 
+nb_lignes = len(data_base)
+data_base.drop_duplicates()
+print("On a enleve " , nb_lignes - len(data_base)  , "doublons.  \n")
+    ## colonnes redondantes ou inutiles
+print("Corrélation Rooms vs Bedroom2 :")
+print(data_base[["Rooms", "Bedroom2"]].corr(), "\n")
+
+colonnes_supprimees = ["Bedroom2", "Address"]
+data_base = data_base.drop(columns=colonnes_supprimees)
+
+print("Colonnes supprimées (", len(colonnes_supprimees), ") :", colonnes_supprimees)
+print("Nouvelle taille de la base :", data_base.shape, "\n")
