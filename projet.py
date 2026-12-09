@@ -1,5 +1,7 @@
 import numpy as np
 import pandas as pd
+import matplotlib.pyplot as plt
+import seaborn as sns
 
 
 print("****************************************************Etape 1 :****************************************************")
@@ -20,12 +22,21 @@ print("****************************************************Etape 2 :************
 nb_lignes = len(data_base)
 data_base.drop_duplicates()
 print("On a enleve " , nb_lignes - len(data_base)  , "doublons.  \n")
-    ## colonnes redondantes ou inutiles
-print("Corrélation Rooms vs Bedroom2 :")
-print(data_base[["Rooms", "Bedroom2"]].corr(), "\n")
 
+    ## colonnes redondantes ou inutiles
+
+corr = data_base[["Rooms", "Bedroom2"]].corr()
+sns.heatmap(corr, annot=True, fmt=".2f", cmap="coolwarm", vmin=-1, vmax=1)
 colonnes_supprimees = ["Bedroom2", "Address"]
 data_base = data_base.drop(columns=colonnes_supprimees)
-
+plt.title("Corrélation entre Rooms et Bedroom2")
+plt.tight_layout()
+plt.show()
 print("Colonnes supprimées (", len(colonnes_supprimees), ") :", colonnes_supprimees)
 print("Nouvelle taille de la base :", data_base.shape, "\n")
+
+
+
+
+print("****************************************************Etape 3 :****************************************************")
+
