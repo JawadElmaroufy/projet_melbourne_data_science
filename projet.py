@@ -5,7 +5,7 @@ import seaborn as sns
 
 
 print("****************************************************Etape 1 :****************************************************")
-data_base = pd.read_csv("C:/Users/msi/OneDrive/Desktop/python_data/Projet/Melbourne_housing_FULL.csv", parse_dates=["Date"])
+data_base = pd.read_csv("Melbourne_housing_FULL.csv", parse_dates=["Date"])
 
 print("La taille du base de donnees : \n", data_base.shape,"\n")
 print("le type des colonnes : \n", data_base.dtypes ,"\n" )
@@ -40,3 +40,18 @@ print("Nouvelle taille de la base :", data_base.shape, "\n")
 
 print("****************************************************Etape 3 :****************************************************")
 
+data_base = data_base.dropna(subset=["Price"]).reset_index(drop=True)
+cols_a_supprimer = []
+for col in data_base.columns:
+    if col == "Price":
+        continue
+
+    if data_base[col].isna().mean() > 0.70:
+        cols_a_supprimer.append(col)
+    elif pd.api.types.is_numeric_dtype(data_base[col]):
+        data_base[col] = data_base[col].fillna(data_base[col].median())
+    else:
+        if not data_base[col].mode().empty:
+            data_base[col] = data_base[col].fillna(data_base[col].mode()[0])
+
+data_base = data_base.drop(columns=cols_a_supprimer)
