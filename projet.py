@@ -3,6 +3,16 @@ import pandas as pd
 import matplotlib.pyplot as plt
 import seaborn as sns
 
+from sklearn.preprocessing import StandardScaler
+from sklearn.linear_model import Ridge
+from sklearn.ensemble import RandomForestRegressor
+from sklearn.metrics import (
+    r2_score,
+    mean_absolute_error,
+    mean_squared_error,
+    mean_absolute_percentage_error
+)
+
 
 print("****************************************************Etape 1 :****************************************************")
 data_base = pd.read_csv("Melbourne_housing_FULL.csv", parse_dates=["Date"])
@@ -20,7 +30,7 @@ print(" les Doublons du base de donnees: \n", data_base.duplicated().sum() ,"\n"
 print("****************************************************Etape 2 :****************************************************")
    # traitement des lignes en double 
 nb_lignes = len(data_base)
-data_base.drop_duplicates()
+data_base = data_base.drop_duplicates()
 print("On a enleve " , nb_lignes - len(data_base)  , "doublons.  \n")
 
     ## colonnes redondantes ou inutiles
@@ -93,5 +103,73 @@ for col in colonnes_aberrantes:
          data_base.loc[data_base[col] < borne_inf, col] = borne_inf
          print("\nPlafonnement termine sur :", colonnes_aberrantes, "\n")
 
-print("****************************************************Etape 5 :****************************************************") 
 
+print("****************************************************Etape 5 :****************************************************")
+# 1. Encodage des variables catégorielles
+# Suburb et SellerG ont des centaines de catégories -> on les supprime ou on garde les principales pour éviter trop de colonnes
+cols_trop_categories = ["Suburb", "SellerG", "CouncilArea"]
+X_train = X_train.drop(columns=[c for c in cols_trop_categories if c in X_train.columns])
+X_test = X_test.drop(columns=[c for c in cols_trop_categories if c in X_test.columns])
+
+# One-Hot Encoding sur les variables catégorielles restantes (Type, Method, Regionname)
+X_train = pd.get_dummies(X_train, drop_first=True)
+X_test = pd.get_dummies(X_test, drop_first=True)
+
+# Aligner les colonnes de X_test sur celles de X_train
+X_train, X_test = X_train.align(X_test, join="left", axis=1, fill_value=0)
+
+# 2. Normalisation (nécessaire pour Ridge / régression linéaire, optionnelle pour Random Forest)
+scaler = StandardScaler()
+X_train_scaled = scaler.fit_transform(X_train)
+X_test_scaled = scaler.transform(X_test)
+
+print("Dimensions après encodage -> X_train :", X_train.shape, "| X_test :", X_test.shape, "\n")
+
+print("****************************************************Etape 6 :****************************************************")
+# Méthode 1 : Régression Ridge (méthode linéaire avec réglage du paramètre alpha)
+modele_ridge = Ridge(alpha=10.0)
+modele_ridge.fit(X_train_scaled, y_train)
+y_pred_ridge = modele_ridge.predict(X_test_scaled)
+
+# Méthode 2 : Forêt Aléatoire (méthode à base d'arbres avec réglage de n_estimators et max_depth)
+modele_rf = RandomForestRegressor(n_estimators=100, max_depth=15, random_state=42, n_jobs=-1)
+modele_rf.fit(X_train, y_train)
+y_pred_rf = modele_rf.predict(X_test)
+
+print("Entraînement et prédictions terminés.\n")
+
+print("****************************************************Etape 7 :****************************************************")
+def evaluer_modele(y_vrai, y_pred):
+    r2 = r2_score(y_vrai, y_pred)
+    mae = mean_absolute_error(y_vrai, y_pred)
+    mse = mean_squared_error(y_vrai, y_pred)
+    rmse = np.sqrt(mse)
+    mape = mean_absolute_percentage_error(y_vrai, y_pred) * 100
+    return {"R2": r2, "MAE": mae, "MSE": mse, "RMSE": rmse, "MAPE (%)": mape}
+
+resultats = pd.DataFrame({
+    "Régression Ridge": evaluer_modele(y_test, y_pred_ridge),
+    "Forêt Aléatoire (RF)": evaluer_modele(y_test, y_pred_rf)
+})
+print("Tableau comparatif des performances :\n")
+print(resultats.round(3), "\n")
+
+# Graphique : valeurs réelles contre valeurs prédites
+fig, axes = plt.subplots(1, 2, figsize=(12, 5))
+
+for ax, y_pred, titre, couleur in zip(
+    axes,
+    [y_pred_ridge, y_pred_rf],
+    ["Régression Ridge", "Forêt Aléatoire"],
+    ["steelblue", "forestgreen"]
+):
+    ax.scatter(y_test, y_pred, alpha=0.3, color=couleur, s=15)
+    # Diagonale y = x (prédiction parfaite)
+    lims = [min(y_test.min(), y_pred.min()), max(y_test.max(), y_pred.max())]
+    ax.plot(lims, lims, "r--", lw=1.5, label="Prédiction parfaite (y = x)")
+    ax.set(xlabel="Prix réel (AUD)", ylabel="Prix prédit (AUD)", title=f"Réel vs Prédit : {titre}")
+    ax.legend()
+
+fig.tight_layout()
+fig.savefig("comparaison_modeles_etape7.png", dpi=150)
+plt.show()
