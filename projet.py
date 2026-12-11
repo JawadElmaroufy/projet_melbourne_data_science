@@ -3,6 +3,8 @@ import pandas as pd
 import matplotlib.pyplot as plt
 import seaborn as sns
 
+
+from sklearn.model_selection import train_test_split
 from sklearn.preprocessing import StandardScaler
 from sklearn.linear_model import Ridge
 from sklearn.ensemble import RandomForestRegressor
@@ -34,18 +36,24 @@ data_base = data_base.drop_duplicates()
 print("On a enleve " , nb_lignes - len(data_base)  , "doublons.  \n")
 
     ## colonnes redondantes ou inutiles
-
+corr2  = data_base.select_dtypes("number").corr()
 corr = data_base[["Rooms", "Bedroom2"]].corr()
-sns.heatmap(corr, annot=True, fmt=".2f", cmap="coolwarm", vmin=-1, vmax=1)
+fig, axes = plt.subplots(1, 2, figsize=(16, 6))
+
+sns.heatmap(corr2, annot=True, fmt=".2f", cmap="coolwarm", vmin=-1, vmax=1 , ax=axes[0])
+axes[0].set(title="Matrice de corrélation (toutes les variables)")
+
+sns.heatmap(corr, annot=True, fmt=".2f", cmap="coolwarm", vmin=-1, vmax=1 ,ax=axes[1])
+axes[1].set(title="Corrélation entre Rooms et Bedroom2")
+
 colonnes_supprimees = ["Bedroom2", "Address"]
 data_base = data_base.drop(columns=colonnes_supprimees)
 plt.title("Corrélation entre Rooms et Bedroom2")
 plt.tight_layout()
+fig.savefig("correlation_etape2.png", dpi=150)
 plt.show()
 print("Colonnes supprimées (", len(colonnes_supprimees), ") :", colonnes_supprimees)
 print("Nouvelle taille de la base :", data_base.shape, "\n")
-
-
 
 
 print("****************************************************Etape 3 :****************************************************")
@@ -65,7 +73,9 @@ for col in data_base.columns:
             data_base[col] = data_base[col].fillna(data_base[col].mode()[0])
 
 data_base = data_base.drop(columns=cols_a_supprimer)
+print("Colonnes supprimées :", cols_a_supprimer)
 print("Le traitement des valeurs manquantes est terminee \n")
+
 print("****************************************************Etape 4 :****************************************************") 
 colonnes_aberrantes = ["Price", "Landsize", "BuildingArea", "YearBuilt"] 
 fig, axes = plt.subplots(1, len(colonnes_aberrantes), figsize=(15, 4)) 
@@ -101,29 +111,39 @@ for col in colonnes_aberrantes:
          # 3. Traitement
          data_base.loc[data_base[col] > borne_sup, col] = borne_sup 
          data_base.loc[data_base[col] < borne_inf, col] = borne_inf
-         print("\nPlafonnement termine sur :", colonnes_aberrantes, "\n")
+
+print("\n Plafonnement termine sur :", colonnes_aberrantes, "\n")
+
 
 
 print("****************************************************Etape 5 :****************************************************")
-# 1. Encodage des variables catégorielles
-# Suburb et SellerG ont des centaines de catégories -> on les supprime ou on garde les principales pour éviter trop de colonnes
-cols_trop_categories = ["Suburb", "SellerG", "CouncilArea"]
-X_train = X_train.drop(columns=[c for c in cols_trop_categories if c in X_train.columns])
-X_test = X_test.drop(columns=[c for c in cols_trop_categories if c in X_test.columns])
 
-# One-Hot Encoding sur les variables catégorielles restantes (Type, Method, Regionname)
-X_train = pd.get_dummies(X_train, drop_first=True)
-X_test = pd.get_dummies(X_test, drop_first=True)
+# 1. Extraire l'année et le mois depuis Date 
+data_base["Annee"] = data_base["Date"].dt.year
+data_base["Mois"] = data_base["Date"].dt.month
 
-# Aligner les colonnes de X_test sur celles de X_train
-X_train, X_test = X_train.align(X_test, join="left", axis=1, fill_value=0)
+# Supprimer Date et les colonnes catégorielles avec trop de catégories
+cols_a_supprimer = ["Date", "Suburb", "SellerG", "CouncilArea"]
+data_base = data_base.drop(columns=[c for c in cols_a_supprimer if c in data_base.columns])
 
-# 2. Normalisation (nécessaire pour Ridge / régression linéaire, optionnelle pour Random Forest)
+# 2. Séparer les variables explicatives (X) et la variable cible (y)
+X = data_base.drop(columns=["Price"])
+y = data_base["Price"]
+
+# 3. Coder les variables catégorielles restantes (Type, Method, Regionname)
+X = pd.get_dummies(X, drop_first=True)
+
+# 4. Séparer en données d'apprentissage (80%) et de test (20%)
+X_train, X_test, y_train, y_test = train_test_split(
+    X, y, test_size=0.2, random_state=42
+)
+
+# 5. Normaliser (centrer et réduire) uniquement après la séparation
 scaler = StandardScaler()
 X_train_scaled = scaler.fit_transform(X_train)
 X_test_scaled = scaler.transform(X_test)
 
-print("Dimensions après encodage -> X_train :", X_train.shape, "| X_test :", X_test.shape, "\n")
+print("Taille X_train :", X_train.shape, "| Taille X_test :", X_test.shape, "\n")
 
 print("****************************************************Etape 6 :****************************************************")
 # Méthode 1 : Régression Ridge (méthode linéaire avec réglage du paramètre alpha)
