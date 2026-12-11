@@ -35,5 +35,5 @@ pip install numpy pandas matplotlib seaborn scikit-learn
 python projet.py
 ```
 ### Auteurs
-Jawad Elmaroufy — @JawadElmaroufy
-Marouan Bendaoud — @marouanbendaoud
+- Jawad Elmaroufy — @JawadElmaroufy 
+- Marouan Bendaoud — @marouanbendaoud
