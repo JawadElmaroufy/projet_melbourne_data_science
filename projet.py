@@ -55,6 +55,7 @@ print("****************************************************Séparation Train / T
 
 # 1. Supprimer uniquement les lignes sans Price et préparer Date avant séparation
 data_base = data_base.dropna(subset=["Price"]).reset_index(drop=True)  # Supprime les lignes sans prix et Réinitialise l'index (0, 1, 2...) sans ajouter de colonne
+data_base["Date"] = pd.to_datetime(data_base["Date"], format="mixed", dayfirst=True)
 data_base["Annee"] = data_base["Date"].dt.year  # Extrait uniquement l'année de la colonne Date en entier (int)
 data_base["Mois"] = data_base["Date"].dt.month  # meme chose avec mois
 
