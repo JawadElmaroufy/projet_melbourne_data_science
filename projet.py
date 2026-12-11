@@ -6,6 +6,7 @@ import seaborn as sns
 
 from sklearn.model_selection import train_test_split
 from sklearn.preprocessing import StandardScaler
+from sklearn.model_selection import GridSearchCV
 from sklearn.linear_model import Ridge
 from sklearn.ensemble import RandomForestRegressor
 from sklearn.metrics import (
@@ -181,3 +182,46 @@ X_train_scaled = scaler.fit_transform(X_train)
 X_test_scaled = scaler.transform(X_test)
 
 print("Taille X_train :", X_train.shape, "| Taille X_test :", X_test.shape, "\n")
+
+print("****************************************************Etape 6 :****************************************************")
+
+#ridge(Régression linéaire avec pénalité) : utilisons scaled data
+ridge_search = GridSearchCV(Ridge(),{"alpha" : [0.01,0.1,1,10,100]},cv=5)
+ridge_search.fit(X_train_scaled, y_train)
+y_pred_ridge = ridge_search.predict(X_test_scaled)
+
+#Forêt aléatoire(non linéaire) : on n'est pas besoin de scaled data
+forest_search = GridSearchCV(RandomForestRegressor(n_estimators=100, random_state=42,n_jobs=-1),{"max_depth" : [10,20,None]},cv=5)
+forest_search.fit(X_train_scaled , y_train)
+y_pred_forest = forest_search.predict(X_test_scaled)
+
+#meilleur parametre
+print("Meilleur paramètre Ridge :", ridge_search.best_params_)
+print("Meilleur paramètre Random Forest :", forest_search.best_params_)
+
+print("****************************************************Etape 7 :****************************************************")
+
+def evaluer(y_reel, y_predict):
+    return{
+        "R2" : r2_score(y_reel,y_predict),
+        "MAE" : mean_absolute_error(y_reel,y_predict),
+        "MSE" : mean_squared_error(y_reel,y_predict),
+        "RMSE" : np.sqrt(mean_squared_error(y_reel,y_predict)),
+        "MAPE" : mean_absolute_percentage_error(y_reel,y_predict)
+    }
+Resultats = pd.DataFrame({
+    "Ridge" : evaluer(y_test,y_pred_ridge),
+    "foret aleatoire" : evaluer(y_test,y_pred_forest)
+}).T
+
+fig , axes = plt.subplot(1 ,2 ,figsize=(15, 4) ,sharex=True ,sharey= True)
+
+for ax,nom, y_pred in zip(axes,["Ridge","forest aleatoire"],[y_pred_ridge,y_pred_forest]):
+    ax.scatter(y_test ,y_pred ,s=8 ,alpha = 0.4)
+    limits = [y_test.min(),y_test.max()]
+    ax.plot(limits ,limits ,color = "red")
+    ax.set(title=nom, xlabel="Prix réel", ylabel="Prix prédit")
+
+fig.tight_layout()
+fig.savefig("reel_vs_predit_etape7.png", dpi=150)
+plt.show()
