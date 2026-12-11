@@ -55,141 +55,129 @@ plt.show()
 print("Colonnes supprimées (", len(colonnes_supprimees), ") :", colonnes_supprimees)
 print("Nouvelle taille de la base :", data_base.shape, "\n")
 
+print("****************************************************Séparation Train / Test :****************************************************")
+
+# 1. Supprimer uniquement les lignes sans Price et préparer Date avant séparation
+
+data_base = data_base.dropna(subset=["Price"]).reset_index(drop=True) # Supprime les lignes sans prix et  Réinitialise l'index (0, 1, 2...) sans ajouter de colonne
+data_base["Annee"] = data_base["Date"].dt.year # Extrait uniquement l'année de la colonne Date en entier (int)
+data_base["Mois"] = data_base["Date"].dt.month # meme chose avec mois 
+
+cols_inutiles = ["Date", "Suburb", "SellerG", "CouncilArea"] # Liste des colonnes inutiles pour le modèle (déjà extraites ou trop de valeurs uniques)
+data_base = data_base.drop(columns=[c for c in cols_inutiles if c in data_base.columns])  # Supprime les colonnes inutiles uniquement si elles existent encore (évite les erreurs à la réexécution)
+
+# 2. Séparer X et y, puis séparer Train (80%) et Test (20%) AVANT tout calcul statistique
+X = data_base.drop(columns=["Price"])
+y = data_base["Price"]
+
+X_train, X_test, y_train, y_test = train_test_split(
+    X, y, test_size=0.2, random_state=42                               # Fixe la graine aléatoire pour garantir toujours le même découpage 80% / 20%
+)                                             
+X_train = X_train.copy()
+X_test = X_test.copy()
+y_train = y_train.copy()
+y_test = y_test.copy()
 
 print("****************************************************Etape 3 :****************************************************")
-
-data_base = data_base.dropna(subset=["Price"]).reset_index(drop=True)
+# Médianes et modes calculés UNIQUEMENT sur X_train
 cols_a_supprimer = []
-for col in data_base.columns:
-    if col == "Price":
-        continue
-
-    if data_base[col].isna().mean() > 0.70:
-        cols_a_supprimer.append(col)
-    elif pd.api.types.is_numeric_dtype(data_base[col]):
-        data_base[col] = data_base[col].fillna(data_base[col].median())
+for col in X_train.columns:
+    if X_train[col].isna().mean() > 0.70:
+        cols_a_supprimer.append(col)             # Ajoute le nom de la colonne à la liste pour la supprimer après la boucle
+    elif pd.api.types.is_numeric_dtype(X_train[col]):
+        mediane_train = X_train[col].median()    # Calcule la médiane sur X_train uniquement (évite le data leakage et résiste aux valeurs aberrantes)
+        X_train[col] = X_train[col].fillna(mediane_train)
+        X_test[col] = X_test[col].fillna(mediane_train)
     else:
-        if not data_base[col].mode().empty:
-            data_base[col] = data_base[col].fillna(data_base[col].mode()[0])
+        if not X_train[col].mode().empty:
+            mode_train = X_train[col].mode()[0]
+            X_train[col] = X_train[col].fillna(mode_train)
+            X_test[col] = X_test[col].fillna(mode_train)
 
-data_base = data_base.drop(columns=cols_a_supprimer)
-print("Colonnes supprimées :", cols_a_supprimer)
-print("Le traitement des valeurs manquantes est terminee \n")
+X_train = X_train.drop(columns=cols_a_supprimer)
+X_test = X_test.drop(columns=cols_a_supprimer)
+print("Valeurs manquantes restantes (Train / Test) :", X_train.isnull().sum().sum(), "/", X_test.isnull().sum().sum())
+print("Colonnes supprimées :", cols_a_supprimer, "\n")
 
-print("****************************************************Etape 4 :****************************************************") 
-colonnes_aberrantes = ["Price", "Landsize", "BuildingArea", "YearBuilt"] 
-fig, axes = plt.subplots(1, len(colonnes_aberrantes), figsize=(15, 4)) 
-for i, col in enumerate(colonnes_aberrantes): 
-    sns.boxplot(y=data_base[col], ax=axes[i], color="red") 
-    axes[i].set(ylabel=col, title=f"Boxplot de {col}") 
+print("****************************************************Etape 4 :****************************************************")
+colonnes_x_aberrantes = ["Landsize", "BuildingArea", "YearBuilt"]
+
+# 1. Boxplots sur les données d'entraînement uniquement
+fig, axes = plt.subplots(1, 4, figsize=(15, 4))
+sns.boxplot(y=y_train, ax=axes[0], color="red")
+axes[0].set(ylabel="Price", title="Boxplot de Price (Train)")
+
+for i, col in enumerate(colonnes_x_aberrantes, start=1):
+    sns.boxplot(y=X_train[col], ax=axes[i], color="red")
+    axes[i].set(ylabel=col, title=f"Boxplot de {col} (Train)")
 
 fig.tight_layout()
 fig.savefig("boxplots_etape4.png", dpi=150)
-plt.show() 
-    
-for col in colonnes_aberrantes:
-         Q1 = data_base[col].quantile(0.25)
-         Q3 = data_base[col].quantile(0.75) 
-         IQR = Q3 - Q1 
-         borne_inf = Q1 - 1.5 * IQR
-         borne_sup = Q3 + 1.5 * IQR
+plt.show()
 
-         # les  valeur négative n'a pas de sens 
-         if col != "YearBuilt": borne_inf = max(0, borne_inf) 
+# 2. Détection et plafonnement de Price (bornes calculées sur y_train)
+Q1_y = y_train.quantile(0.25)
+Q3_y = y_train.quantile(0.75)
+IQR_y = Q3_y - Q1_y
+borne_inf_y = max(0, Q1_y - 1.5 * IQR_y)   # no price negatif
+borne_sup_y = Q3_y + 1.5 * IQR_y           # max price
 
-         # selon l'IQR 
-         masque_iqr = (data_base[col] < borne_inf) | (data_base[col] > borne_sup)
-         nb_iqr = masque_iqr.sum() 
-         # Score Z 
-         z = (data_base[col] - data_base[col].mean()) / data_base[col].std()
-         nb_z = (z.abs() > 3).sum() 
-         print(f"--- {col} ---") 
-         print("  Intervalle IQR : [", round(borne_inf, 2), ";", round(borne_sup, 2), "]")
-         print("  Valeurs aberrantes touchées (IQR)      :", nb_iqr, "(", round(nb_iqr / len(data_base) * 100, 2), "% )") 
-         print("  Valeurs aberrantes détectées (Score Z) :", nb_z, "(", round(nb_z / len(data_base) * 100, 2), "% )") 
-         
-         # 3. Traitement
-         data_base.loc[data_base[col] > borne_sup, col] = borne_sup 
-         data_base.loc[data_base[col] < borne_inf, col] = borne_inf
+masque_iqr_y = (y_train < borne_inf_y) | (y_train > borne_sup_y)  # true if price inf de born_inf_y ou sup de born_sup_y
+nb_iqr_y = masque_iqr_y.sum()            # nbr des valeurs aberrantes
 
-print("\n Plafonnement termine sur :", colonnes_aberrantes, "\n")
+
+z_y = (y_train - y_train.mean()) / y_train.std() 
+nb_z_y = (z_y.abs() > 3).sum()
+
+print("--- Price (Train) ---")
+print("  Intervalle IQR : [", round(borne_inf_y, 2), ";", round(borne_sup_y, 2), "]")
+print("  Valeurs aberrantes touchées (IQR)      :", nb_iqr_y, "(", round(nb_iqr_y / len(y_train) * 100, 2), "% )")
+print("  Valeurs aberrantes détectées (Score Z) :", nb_z_y, "(", round(nb_z_y / len(y_train) * 100, 2), "% )")
+
+y_train.loc[y_train > borne_sup_y] = borne_sup_y
+y_train.loc[y_train < borne_inf_y] = borne_inf_y
+y_test.loc[y_test > borne_sup_y] = borne_sup_y
+y_test.loc[y_test < borne_inf_y] = borne_inf_y
+
+# 3. Détection et plafonnement des variables explicatives (bornes calculées sur X_train)
+for col in colonnes_x_aberrantes:
+    Q1 = X_train[col].quantile(0.25)
+    Q3 = X_train[col].quantile(0.75)
+    IQR = Q3 - Q1
+    borne_inf = Q1 - 1.5 * IQR
+    borne_sup = Q3 + 1.5 * IQR
+
+    if col != "YearBuilt":
+        borne_inf = max(0, borne_inf)
+
+    masque_iqr = (X_train[col] < borne_inf) | (X_train[col] > borne_sup)
+    nb_iqr = masque_iqr.sum()
+    z = (X_train[col] - X_train[col].mean()) / X_train[col].std()
+    nb_z = (z.abs() > 3).sum()
+
+    print(f"--- {col} (Train) ---")
+    print("  Intervalle IQR : [", round(borne_inf, 2), ";", round(borne_sup, 2), "]")
+    print("  Valeurs aberrantes touchées (IQR)      :", nb_iqr, "(", round(nb_iqr / len(X_train) * 100, 2), "% )")
+    print("  Valeurs aberrantes détectées (Score Z) :", nb_z, "(", round(nb_z / len(X_train) * 100, 2), "% )")
+
+    X_train.loc[X_train[col] > borne_sup, col] = borne_sup
+    X_train.loc[X_train[col] < borne_inf, col] = borne_inf
+    X_test.loc[X_test[col] > borne_sup, col] = borne_sup
+    X_test.loc[X_test[col] < borne_inf, col] = borne_inf
+
+print("\nPlafonnement terminé sur : ['Price', 'Landsize', 'BuildingArea', 'YearBuilt']\n")
 
 
 
 print("****************************************************Etape 5 :****************************************************")
+# Encodage catégoriel et alignement des colonnes
+X_train = pd.get_dummies(X_train, drop_first=True)
+X_test = pd.get_dummies(X_test, drop_first=True)
+X_test = X_test.reindex(columns=X_train.columns, fill_value=0)
 
-# 1. Extraire l'année et le mois depuis Date 
-data_base["Annee"] = data_base["Date"].dt.year
-data_base["Mois"] = data_base["Date"].dt.month
-
-# Supprimer Date et les colonnes catégorielles avec trop de catégories
-cols_a_supprimer = ["Date", "Suburb", "SellerG", "CouncilArea"]
-data_base = data_base.drop(columns=[c for c in cols_a_supprimer if c in data_base.columns])
-
-# 2. Séparer les variables explicatives (X) et la variable cible (y)
-X = data_base.drop(columns=["Price"])
-y = data_base["Price"]
-
-# 3. Coder les variables catégorielles restantes (Type, Method, Regionname)
-X = pd.get_dummies(X, drop_first=True)
-
-# 4. Séparer en données d'apprentissage (80%) et de test (20%)
-X_train, X_test, y_train, y_test = train_test_split(
-    X, y, test_size=0.2, random_state=42
-)
-
-# 5. Normaliser (centrer et réduire) uniquement après la séparation
+# Normalisation (fit uniquement sur X_train)
 scaler = StandardScaler()
 X_train_scaled = scaler.fit_transform(X_train)
 X_test_scaled = scaler.transform(X_test)
 
 print("Taille X_train :", X_train.shape, "| Taille X_test :", X_test.shape, "\n")
-
-print("****************************************************Etape 6 :****************************************************")
-# Méthode 1 : Régression Ridge (méthode linéaire avec réglage du paramètre alpha)
-modele_ridge = Ridge(alpha=10.0)
-modele_ridge.fit(X_train_scaled, y_train)
-y_pred_ridge = modele_ridge.predict(X_test_scaled)
-
-# Méthode 2 : Forêt Aléatoire (méthode à base d'arbres avec réglage de n_estimators et max_depth)
-modele_rf = RandomForestRegressor(n_estimators=100, max_depth=15, random_state=42, n_jobs=-1)
-modele_rf.fit(X_train, y_train)
-y_pred_rf = modele_rf.predict(X_test)
-
-print("Entraînement et prédictions terminés.\n")
-
-print("****************************************************Etape 7 :****************************************************")
-def evaluer_modele(y_vrai, y_pred):
-    r2 = r2_score(y_vrai, y_pred)
-    mae = mean_absolute_error(y_vrai, y_pred)
-    mse = mean_squared_error(y_vrai, y_pred)
-    rmse = np.sqrt(mse)
-    mape = mean_absolute_percentage_error(y_vrai, y_pred) * 100
-    return {"R2": r2, "MAE": mae, "MSE": mse, "RMSE": rmse, "MAPE (%)": mape}
-
-resultats = pd.DataFrame({
-    "Régression Ridge": evaluer_modele(y_test, y_pred_ridge),
-    "Forêt Aléatoire (RF)": evaluer_modele(y_test, y_pred_rf)
-})
-print("Tableau comparatif des performances :\n")
-print(resultats.round(3), "\n")
-
-# Graphique : valeurs réelles contre valeurs prédites
-fig, axes = plt.subplots(1, 2, figsize=(12, 5))
-
-for ax, y_pred, titre, couleur in zip(
-    axes,
-    [y_pred_ridge, y_pred_rf],
-    ["Régression Ridge", "Forêt Aléatoire"],
-    ["steelblue", "forestgreen"]
-):
-    ax.scatter(y_test, y_pred, alpha=0.3, color=couleur, s=15)
-    # Diagonale y = x (prédiction parfaite)
-    lims = [min(y_test.min(), y_pred.min()), max(y_test.max(), y_pred.max())]
-    ax.plot(lims, lims, "r--", lw=1.5, label="Prédiction parfaite (y = x)")
-    ax.set(xlabel="Prix réel (AUD)", ylabel="Prix prédit (AUD)", title=f"Réel vs Prédit : {titre}")
-    ax.legend()
-
-fig.tight_layout()
-fig.savefig("comparaison_modeles_etape7.png", dpi=150)
-plt.show()
